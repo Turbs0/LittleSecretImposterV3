@@ -30,7 +30,7 @@ let lastState = null;
 let selectedCharacter = null;
 let myVoteTarget = null;
 let timerHandle = null;
-let config = null;
+let config = null;\nlet pendingSocketAction = null;
 
 
 // ---------- cloud account, coins and cosmetics ----------
@@ -87,10 +87,28 @@ async function afterLogin() {
 }
 $('signupBtn').addEventListener('click',()=>authenticate('signup'));
 $('loginBtn').addEventListener('click',()=>authenticate('login'));
-$('logoutBtn').addEventListener('click',async()=>{
-  socket.disconnect(); await supabase.auth.signOut(); session=null; profile=null;
-  $('accountBar').classList.add('hidden'); $('accountPanel').classList.remove('hidden');
+
+$('guestBtn').addEventListener('click', () => {
+  session = null;
+  profile = null;
+  $('accountPanel').classList.add('hidden');
+  $('accountBar').classList.add('hidden');
+  $('nameInput').value = '';
+  socket.auth = { guest: true };
+  if (!socket.connected) socket.connect();
   showPanel('menu');
+});
+
+$('logoutBtn').addEventListener('click',async()=>{
+  socket.disconnect();
+  await supabase.auth.signOut();
+  session=null;
+  profile=null;
+  pendingSocketAction = null;
+  $('accountBar').classList.add('hidden');
+  $('menu').classList.add('hidden');
+  $('accountPanel').classList.remove('hidden');
+  $('authStatus').textContent = 'Log in, create an account, or play as a guest.';
 });
 $('shopOpenBtn').addEventListener('click',()=>{$('shopPanel').classList.remove('hidden');$('devPanel').classList.add('hidden');});
 $('shopCloseBtn').addEventListener('click',()=>$('shopPanel').classList.add('hidden'));
@@ -186,10 +204,23 @@ async function loadConfig() {
 
 // ---------- menu actions ----------
 
+function sendWhenConnected(action) {
+  if (socket.connected) {
+    action();
+    return;
+  }
+  pendingSocketAction = action;
+  toast('Connecting to the game server…', false);
+  if (!socket.active) socket.connect();
+}
+
 $('createBtn').addEventListener('click', () => {
   const name = $('nameInput').value.trim() || profile?.username;
   if (!name) return toast('Please enter your name.');
-  socket.emit('createRoom', { name, character: selectedCharacter });
+  sendWhenConnected(() => {
+    pendingSocketAction = null;
+    socket.emit('createRoom', { name, character: selectedCharacter });
+  });
 });
 
 $('joinBtn').addEventListener('click', () => {
@@ -197,7 +228,10 @@ $('joinBtn').addEventListener('click', () => {
   const code = $('codeInput').value.trim().toUpperCase();
   if (!name) return toast('Please enter your name.');
   if (!code) return toast('Enter a room code.');
-  socket.emit('joinRoom', { name, code, character: selectedCharacter });
+  sendWhenConnected(() => {
+    pendingSocketAction = null;
+    socket.emit('joinRoom', { name, code, character: selectedCharacter });
+  });
 });
 
 $('codeInput').addEventListener('keydown', e => {
@@ -271,9 +305,14 @@ $('voteButtons').addEventListener('click', e => {
 
 // ---------- socket events ----------
 
-socket.on('connect_error', err => toast(err.message || 'Sign in is required.'));
+socket.on('connect_error', err => toast(`Game server connection failed: ${err.message || 'Please try again.'}`));
 socket.on('connect', () => {
   myId = socket.id;
+  if (pendingSocketAction) {
+    const action = pendingSocketAction;
+    pendingSocketAction = null;
+    action();
+  }
 });
 
 socket.on('joined', ({ isHost }) => {

@@ -97,3 +97,28 @@ If your default branch is not `main`, edit the workflow branch name.
 5. For local play, set `GAME_SERVER_URL` to `http://localhost:3000` and open the same address.
 
 The server requires valid Supabase environment variables to accept authenticated sockets.
+
+
+## Guest and account play
+
+The game now accepts both connection types:
+- **Guest:** temporary name, can create and join rooms, no saved coins/cosmetics.
+- **Account:** Supabase login, saved profile and cosmetics, and eligible for saved coin rewards.
+
+Both types can play in the same room. The Node.js server must be running with Socket.IO support; a static-only website host cannot run the multiplayer server.
+
+## Required server environment variables
+
+Configure these privately on the Node.js server:
+- `SUPABASE_URL`
+- `SUPABASE_ANON_KEY` (or Supabase publishable/anon key)
+- `SUPABASE_SERVICE_ROLE_KEY` (private; server only)
+- `OWNER_USER_ID`
+- `PORT` (the host usually supplies this automatically)
+
+Do not commit a real `.env` file. Use `.env.example` as a reference. The current server reads environment variables supplied by the host; it does not automatically load `.env` files.
+
+## Connection check
+
+Open `https://YOUR-GAME-SERVER/health`. A working server returns JSON with `ok: true`.
+The `GAME_SERVER_URL` in `public/config.js` must be the base URL of this Node.js server, not a static GitHub Pages URL.

@@ -58,6 +58,10 @@ app.use((req, res, next) => {
 });
 app.use(express.static(path.join(__dirname, 'public')));
 
+app.get('/health', (req, res) => {
+  res.json({ ok: true, service: 'imposter-3d' });
+});
+
 app.get('/api/config', (req, res) => {
   res.json({
     characters: CHARACTERS,
@@ -193,11 +197,14 @@ function finish(room, winner, reason) {
     room.players.forEach(player => {
       const won = (winner === 'crew' && player.id !== room.imposterId) || (winner === 'imposter' && player.id === room.imposterId);
       const amount = won ? 100 : 50;
-      adminRequest('rpc/award_game_coins', {
-        method: 'POST',
-        body: JSON.stringify({ p_target_user_id: player.userId, p_reward_amount: amount, p_match_code: `${room.matchToken}:${room.roundId || 1}` })
-      }).then(response => { if (!response.ok) console.error('Coin reward failed:', response.status, response.statusText); })
-        .catch(err => console.error('Coin reward failed:', err.message));
+      // Only registered players have a Supabase user ID and can receive saved coins.
+      if (player.userId) {
+        adminRequest('rpc/award_game_coins', {
+          method: 'POST',
+          body: JSON.stringify({ p_target_user_id: player.userId, p_reward_amount: amount, p_match_code: `${room.matchToken}:${room.roundId || 1}` })
+        }).then(response => { if (!response.ok) console.error('Coin reward failed:', response.status, response.statusText); })
+          .catch(err => console.error('Coin reward failed:', err.message));
+      }
     });
   }
   broadcast(room);
@@ -351,9 +358,17 @@ function submitGuess(room, socket, rawGuess) {
 // ---------- socket handlers ----------
 
 io.use(async (socket, next) => {
+  // Guests can play immediately, but do not have a cloud profile or saved progress.
+  if (socket.handshake.auth && socket.handshake.auth.guest === true) {
+    socket.data.guest = true;
+    socket.data.profile = {};
+    socket.data.isOwner = false;
+    return next();
+  }
+
   try {
     const token = socket.handshake.auth && socket.handshake.auth.token;
-    if (!token || !SUPABASE_URL || !SUPABASE_ANON_KEY) return next(new Error('Please sign in with a cloud account.'));
+    if (!token || !SUPABASE_URL || !SUPABASE_ANON_KEY) return next(new Error('Please choose guest play or sign in.'));
     const response = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${token}` } });
     if (!response.ok) return next(new Error('Your session is invalid. Please log in again.'));
     const user = await response.json();
@@ -496,9 +511,9 @@ function addPlayer(room, socket, name, character) {
   const prof = socket.data.profile || {};
   room.players.push({
     id: socket.id,
-    userId: socket.data.userId,
-    username: socket.data.username,
-    isOwner: socket.data.isOwner,
+    userId: socket.data.userId || null,
+    username: socket.data.username || null,
+    isOwner: !!socket.data.isOwner,
     name: prof.display_name || name,
     gradient: prof.name_gradient || null,
     cosmetic: ({aurora:'#22d3ee',sunset:'#fb7185',royal:'#a78bfa',gold:'#fbbf24'})[prof.equipped_cosmetic] || null,
