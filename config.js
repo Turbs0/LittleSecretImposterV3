@@ -2,6 +2,6 @@
 // These values are intended to be public in a browser app.
 // NEVER put a service_role key in this file.
 window.APP_CONFIG = {
-  SUPABASE_URL: "https://YOUR-PROJECT-REF.supabase.co",
-  SUPABASE_ANON_KEY: "YOUR_SUPABASE_ANON_KEY"
+  SUPABASE_URL: "https://kjlratfayqxczvyqxnss.supabase.co",
+  SUPABASE_ANON_KEY: "sb_publishable_onUuoPLTvdM3Qy2LzkQd5Q_DVeyDYKV"
 };
