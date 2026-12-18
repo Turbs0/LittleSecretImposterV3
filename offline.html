@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#171329">
+<title>Imposter — Party Word Game</title>
+<style>
+:root{--bg:#171329;--panel:#231d3b;--panel2:#30264d;--ink:#fff9f0;--muted:#bdb4d2;--pink:#ff6b9d;--cyan:#65e3e8;--amber:#ffc66d;--line:#51466e;--shadow:0 12px 0 #0e0b1b}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -15%,#453366 0,#171329 55%);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+button,input,select{font:inherit}button{cursor:pointer;border:0}
+.app{width:min(760px,100%);margin:auto;padding:22px 18px 48px}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:24px}
+.brand{font-size:1.25rem;font-weight:950;letter-spacing:.04em}.brand span{color:var(--pink)}
+.pill{border:1px solid var(--line);border-radius:99px;padding:7px 11px;color:var(--muted);font-size:.78rem}
+main{background:rgba(35,29,59,.94);border:1px solid var(--line);border-radius:25px;padding:clamp(20px,5vw,34px);box-shadow:var(--shadow)}
+h1{font-size:clamp(2rem,7vw,3.3rem);line-height:1.02;margin:0 0 10px;letter-spacing:-.045em}
+h2{font-size:1.55rem;margin:0 0 8px}p{color:var(--muted);line-height:1.55;margin:8px 0 20px}
+.eyebrow{text-transform:uppercase;letter-spacing:.15em;font-weight:850;font-size:.72rem;color:var(--cyan);margin-bottom:12px}
+.field{display:grid;gap:7px;margin:16px 0}.field label,.label{font-size:.88rem;font-weight:750}
+input[type=text],select{width:100%;background:#171329;color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:13px 14px;outline:none}
+input:focus,select:focus{border-color:var(--cyan)}
+.player-row{display:flex;gap:8px;align-items:center;margin:8px 0}.player-row input{flex:1}.remove{background:#453451;color:#ffd6e2;border-radius:10px;width:44px;height:44px;font-size:1.2rem}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:24px}
+.primary,.secondary{padding:13px 18px;border-radius:13px;font-weight:850}
+.primary{background:var(--pink);color:#251327;box-shadow:0 5px 0 #b84470}.primary:active{transform:translateY(3px);box-shadow:0 2px 0 #b84470}
+.secondary{background:#40365c;color:var(--ink);border:1px solid var(--line)}
+.primary:disabled{opacity:.45;cursor:not-allowed}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}.toggle{display:flex;gap:10px;align-items:center;background:#1b1630;padding:13px;border-radius:13px;border:1px solid var(--line);color:var(--muted)}.toggle input{accent-color:var(--pink);width:18px;height:18px}
+.hidden{display:none!important}
+.progress{height:7px;background:#171329;border-radius:10px;overflow:hidden;margin:20px 0}.progress>i{display:block;height:100%;background:var(--cyan);width:0;transition:width .2s}
+.card{background:linear-gradient(145deg,#393052,#211b37);border:1px solid #66577f;border-radius:22px;padding:28px 20px;text-align:center;min-height:220px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.card .symbol{font-size:2.4rem;margin-bottom:12px}.card .secret{font-size:clamp(2rem,8vw,3.1rem);font-weight:950;letter-spacing:-.04em;overflow-wrap:anywhere}
+.card.villager{border-color:#398c9c}.card.imposter{border-color:#b84470}.card.undercover{border-color:#b88b42}
+.hint{font-size:.9rem;color:var(--muted);margin-top:14px}
+.player-list{display:grid;gap:8px;margin:18px 0}.player{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;background:#1b1630;border:1px solid var(--line);border-radius:12px}.tag{font-size:.72rem;font-weight:850;padding:5px 8px;border-radius:99px;background:#40365c;color:var(--muted)}.tag.out{background:#573044;color:#ffc2d6}
+.vote{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:#1b1630;color:var(--ink);border:1px solid var(--line);padding:13px;border-radius:12px;margin:8px 0}.vote input{accent-color:var(--pink)}
+.notice{padding:12px 14px;border-radius:12px;background:#1b1630;border:1px solid var(--line);color:var(--muted);font-size:.9rem}
+footer{text-align:center;color:#8e84a5;font-size:.75rem;margin-top:24px}
+@media(max-width:520px){.grid2{grid-template-columns:1fr}.actions>*{flex:1}.app{padding:15px 12px 35px}main{border-radius:20px}}
+</style>
+</head>
+<body>
+<div class="app">
+<header><div class="brand">🕵️ IMPOSTER<span>.</span></div><div class="pill">PASS &amp; PLAY · OFFLINE</div></header>
+<main>
+<section id="setup">
+<div class="eyebrow">A party word game</div><h1>Find the<br><span style="color:var(--pink)">Imposter.</span></h1>
+<p>Everyone gets a secret role. Most players know the word. Give clues, stay convincing, and figure out who's bluffing.</p>
+<div class="field"><div class="label">Players (3 minimum)</div><div id="players"></div><button class="secondary" id="addPlayer" type="button">＋ Add player</button></div>
+<div class="grid2">
+<div class="field"><label for="imposterCount">Imposters</label><select id="imposterCount"><option value="1">1 imposter</option><option value="2">2 imposters</option><option value="3">3 imposters</option></select></div>
+<div class="field"><label for="topic">Word topic</label><select id="topic"><option value="all">All topics</option><option value="food">Food</option><option value="animals">Animals</option><option value="places">Places</option><option value="things">Everyday things</option><option value="entertainment">Entertainment</option></select></div>
+</div>
+<div class="grid2">
+<div class="field"><label for="difficulty">Difficulty</label><select id="difficulty"><option value="easy">Easy</option><option value="medium" selected>Medium</option><option value="hard">Hard</option></select></div>
+<div class="field"><label for="undercoverCount">Undercovers</label><select id="undercoverCount"><option value="0">None</option><option value="1">1 undercover</option></select></div>
+</div>
+<div class="field">
+<label class="toggle"><input type="checkbox" id="showTopic" checked> Imposter sees the topic</label>
+<label class="toggle"><input type="checkbox" id="imposterNotFirst" checked> Imposter never goes first</label>
+</div>
+<div class="notice">Each player privately views their card on the same device. Pass the phone only when the screen says it's ready.</div>
+<div class="actions"><button class="primary" id="start" type="button">Deal the cards →</button></div>
+</section>
+
+<section id="deal" class="hidden">
+<div class="eyebrow">Private dealing</div><h2 id="dealTitle">Pass the phone</h2><p id="dealCopy">Only the named player should look at the screen.</p>
+<div class="progress"><i id="dealProgress"></i></div>
+<div class="card" id="secretCard"><div class="symbol">🔒</div><div class="secret" id="secretText">Ready?</div><div class="hint" id="secretHint">Press and hold to reveal your card</div></div>
+<div class="actions"><button class="primary" id="reveal" type="button">Press and hold to reveal</button><button class="secondary hidden" id="nextDeal" type="button">Hide &amp; pass phone →</button></div>
+</section>
+
+<section id="round" class="hidden">
+<div class="eyebrow">The round begins</div><h2>Give your clues.</h2><p>Take turns giving a one-word clue related to your secret. Discuss, then vote for one player to eliminate.</p>
+<div class="notice" id="topicNotice"></div>
+<div class="player-list" id="roundPlayers"></div>
+<div class="actions"><button class="primary" id="goVote">Go to voting →</button></div>
+</section>
+
+<section id="vote" class="hidden">
+<div class="eyebrow">Make your choice</div><h2>Who is acting suspicious?</h2><p>Choose one player to vote out. The group should agree before confirming.</p>
+<div id="voteOptions"></div>
+<div class="actions"><button class="primary" id="confirmVote" disabled>Reveal their role</button><button class="secondary" id="backRound">Back</button></div>
+</section>
+
+<section id="result" class="hidden">
+<div class="eyebrow">Vote result</div><h2 id="resultTitle">Player eliminated</h2><p id="resultCopy"></p>
+<div class="card" id="resultCard"><div class="symbol">🎭</div><div class="secret" id="resultRole"></div><div class="hint" id="resultWord"></div></div>
+<div class="actions"><button class="primary" id="continueGame">Continue round →</button><button class="secondary" id="newGame">New game</button></div>
+</section>
+</main>
+<footer>Made for game night · No account, server or internet connection required</footer>
+</div>
+<script>
+const WORDS = {
+ food:{easy:[["Pizza","Calzone"],["Apple","Pear"],["Burger","Sandwich"],["Pancake","Waffle"]],medium:[["Sushi","Sashimi"],["Lasagne","Moussaka"],["Pretzel","Bagel"]],hard:[["Polenta","Grits"],["Ratatouille","Capponata"],["Gnocchi","Pierogi"]]},
+ animals:{easy:[["Dolphin","Porpoise"],["Rabbit","Hare"],["Lion","Tiger"]],medium:[["Alpaca","Llama"],["Crocodile","Alligator"],["Seal","Sea lion"]],hard:[["Lemur","Lor​​is"],["Marten","Mink"],["Osprey","Kite"]]},
+ places:{easy:[["Beach","Pool"],["School","Library"],["Airport","Station"]],medium:[["Museum","Gallery"],["Desert","Savannah"],["Harbour","Marina"]],hard:[["Monastery","Abbey"],["Fjord","Inlet"],["Observatory","Planetarium"]]},
+ things:{easy:[["Pencil","Pen"],["Bicycle","Scooter"],["Sofa","Armchair"]],medium:[["Compass","Sundial"],["Thermos","Flask"],["Tripod","Monopod"]],hard:[["Abacus","Slide rule"],["Periscope","Telescope"],["Metronome","Tuner"]]},
+ entertainment:{easy:[["Guitar","Ukulele"],["Football","Rugby"],["Cartoon","Comic"]],medium:[["Opera","Musical"],["Puzzle","Riddle"],["Novel","Memoir"]],hard:[["Sonnet","Haiku"],["Mime","Clown"],["Documentary","Mockumentary"]]}
+};
+const $=id=>document.getElementById(id);
+let names=["Player 1","Player 2","Player 3"], roster=[], wordPair=null, topicName="", dealIndex=0, selected=null, lastEliminated=null, roundNo=1;
+function renderNames(){ $("players").innerHTML=""; names.forEach((n,i)=>{const row=document.createElement("div");row.className="player-row";const input=document.createElement("input");input.type="text";input.maxLength=18;input.value=n;input.setAttribute("aria-label","Player "+(i+1)+" name");input.addEventListener("input",()=>names[i]=input.value);const remove=document.createElement("button");remove.className="remove";remove.textContent="×";remove.title="Remove player";remove.disabled=names.length<=3;remove.addEventListener("click",()=>{names.splice(i,1);renderNames()});row.append(input,remove);$("players").append(row)})}
+$("addPlayer").onclick=()=>{if(names.length<16){names.push("Player "+(names.length+1));renderNames()}};
+function show(id){["setup","deal","round","vote","result"].forEach(s=>$(s).classList.toggle("hidden",s!==id))}
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function startGame(){
+ const clean=names.map(n=>n.trim()).filter(Boolean);if(clean.length<3){alert("Add at least three player names.");return}if(new Set(clean.map(n=>n.toLowerCase())).size!==clean.length){alert("Please use different player names.");return}
+ const ic=Number($("imposterCount").value), uc=Number($("undercoverCount").value);
+ if(ic+uc>=clean.length){alert("There must be at least one villager.");return}
+ const category=$("topic").value;const cats=category==="all"?Object.keys(WORDS):[category];const diff=$("difficulty").value;
+ const pairs=cats.flatMap(c=>WORDS[c][diff].map(pair=>({pair,category:c})));
+ wordPair=shuffle([...pairs])[0];topicName=wordPair.category;
+ roster=clean.map(name=>({name,role:"villager",out:false}));
+ shuffle(roster);for(let i=0;i<ic;i++)roster[i].role="imposter";for(let i=ic;i<ic+uc;i++)roster[i].role="undercover";
+ shuffle(roster);dealIndex=0;roundNo=1;show("deal");renderDeal();
+}
+function renderDeal(){$("dealTitle").textContent="Pass to "+roster[dealIndex].name;$("dealCopy").textContent="Make sure nobody else can see the screen."; $("dealProgress").style.width=(dealIndex/roster.length*100)+"%";$("secretCard").className="card";$("secretCard").innerHTML='<div class="symbol">🔒</div><div class="secret">Ready?</div><div class="hint">Press and hold to reveal your card</div>';$("reveal").classList.remove("hidden");$("nextDeal").classList.add("hidden");$("reveal").disabled=false}
+function revealCard(){const p=roster[dealIndex], card=$("secretCard");let label,desc,cls,symbol;
+ if(p.role==="villager"){label=wordPair.pair[0];desc="Your secret word";cls="villager";symbol="💎"}
+ else if(p.role==="undercover"){label=wordPair.pair[1];desc="Your undercover word";cls="undercover";symbol="🟡"}
+ else{label=$("showTopic").checked?topicName.toUpperCase():"NO WORD";desc=$("showTopic").checked?"You are the imposter. Blend in.":"You are the imposter.";cls="imposter";symbol="🎭"}
+ card.className="card "+cls;card.innerHTML=`<div class="symbol">${symbol}</div><div class="secret"></div><div class="hint"></div>`;card.querySelector(".secret").textContent=label;card.querySelector(".hint").textContent=desc;$("reveal").classList.add("hidden");$("nextDeal").classList.remove("hidden")}
+$("reveal").addEventListener("pointerdown",e=>{e.preventDefault();revealCard()});
+$("nextDeal").onclick=()=>{dealIndex++;if(dealIndex<roster.length)renderDeal();else beginRound()};
+function beginRound(){show("round");$("topicNotice").textContent="Round "+roundNo+" · "+roster.filter(p=>!p.out).length+" players still in. "+($("imposterNotFirst").checked?"The first clue should come from someone who has a word.":"Choose who gives the first clue.");renderRoster()}
+function renderRoster(){$("roundPlayers").innerHTML="";roster.forEach(p=>{const el=document.createElement("div");el.className="player";const name=document.createElement("span");name.textContent=p.name;const tag=document.createElement("span");tag.className="tag"+(p.out?" out":"");tag.textContent=p.out?"ELIMINATED":"STILL IN";el.append(name,tag);$("roundPlayers").append(el)})}
+$("goVote").onclick=()=>{selected=null;$("confirmVote").disabled=true;const opts=$("voteOptions");opts.innerHTML="";roster.filter(p=>!p.out).forEach(p=>{const label=document.createElement("label");label.className="vote";const radio=document.createElement("input");radio.type="radio";radio.name="vote";radio.value=p.name;radio.addEventListener("change",()=>{selected=p.name;$("confirmVote").disabled=false});const span=document.createElement("span");span.textContent=p.name;label.append(radio,span);opts.append(label)});show("vote")};
+$("backRound").onclick=()=>show("round");
+$("confirmVote").onclick=()=>{const p=roster.find(x=>x.name===selected);if(!p)return;p.out=true;lastEliminated=p;const role=p.role==="villager"?"Villager":p.role==="undercover"?"Undercover":"Imposter";$("resultTitle").textContent=p.name+" was voted out";$("resultCopy").textContent="Their role has been revealed."; $("resultRole").textContent=role;$("resultWord").textContent=p.role==="villager"?"They knew the secret word.":p.role==="undercover"?"They had a similar word: "+wordPair.pair[1]:"They had no secret word."; $("resultCard").className="card "+p.role;show("result")};
+$("continueGame").onclick=()=>{
+ const alive=roster.filter(p=>!p.out), aliveImposters=alive.filter(p=>p.role==="imposter").length, aliveVillagers=alive.filter(p=>p.role==="villager").length, aliveUnder=alive.filter(p=>p.role==="undercover").length;
+ if(aliveImposters===0&&aliveUnder===0){endMessage("Villagers win!","All imposters and undercovers have been found.");return}
+ if(aliveImposters>=aliveVillagers+aliveUnder){endMessage("Imposters win!","The imposters have caught up with the other players.");return}
+ if(aliveVillagers===0&&aliveUnder>0){endMessage("Undercovers win!","No villagers remain in the game.");return}
+ roundNo++;beginRound()
+};
+function endMessage(title,copy){$("resultTitle").textContent=title;$("resultCopy").textContent=copy;$("resultRole").textContent="GAME OVER";$("resultWord").textContent="The villagers' word was "+wordPair.pair[0]+"."; $("continueGame").classList.add("hidden");$("resultCard").className="card";show("result")}
+$("newGame").onclick=()=>{ $("continueGame").classList.remove("hidden");show("setup")};
+$("start").onclick=startGame;renderNames();
+</script>
+</body></html>
