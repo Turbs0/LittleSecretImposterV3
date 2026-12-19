@@ -73,12 +73,13 @@ footer{text-align:center;color:#8e84a5;font-size:.75rem;margin-top:22px}a{color:
 const $=id=>document.getElementById(id);
 const WORDS={
  food:{easy:[["Pizza","Calzone"],["Apple","Pear"],["Burger","Sandwich"]],medium:[["Sushi","Sashimi"],["Lasagne","Moussaka"],["Pretzel","Bagel"]],hard:[["Polenta","Grits"],["Ratatouille","Caponata"],["Gnocchi","Pierogi"]]},
- animals:{easy:[["Dolphin","Porpoise"],["Rabbit","Hare"],["Lion","Tiger"]],medium:[["Alpaca","Llama"],["Crocodile","Alligator"],["Seal","Sea lion"]],hard:[["Lemur","Lor​​is"],["Marten","Mink"],["Osprey","Kite"]]},
+ animals:{easy:[["Dolphin","Porpoise"],["Rabbit","Hare"],["Lion","Tiger"]],medium:[["Alpaca","Llama"],["Crocodile","Alligator"],["Seal","Sea lion"]],hard:[["Lemur","Loris"],["Marten","Mink"],["Osprey","Kite"]]},
  places:{easy:[["Beach","Pool"],["School","Library"],["Airport","Station"]],medium:[["Museum","Gallery"],["Desert","Savannah"],["Harbour","Marina"]],hard:[["Monastery","Abbey"],["Fjord","Inlet"],["Observatory","Planetarium"]]},
  things:{easy:[["Pencil","Pen"],["Bicycle","Scooter"],["Sofa","Armchair"]],medium:[["Compass","Sundial"],["Thermos","Flask"],["Tripod","Monopod"]],hard:[["Abacus","Slide rule"],["Periscope","Telescope"],["Metronome","Tuner"]]},
  entertainment:{easy:[["Guitar","Ukulele"],["Football","Rugby"],["Cartoon","Comic"]],medium:[["Opera","Musical"],["Puzzle","Riddle"],["Novel","Memoir"]],hard:[["Sonnet","Haiku"],["Mime","Clown"],["Documentary","Mockumentary"]]}
 };
 let db=null,user=null,roomCode=null,roomState=null,pollHandle=null,selectedVote=null,working=false;
+let clueDraft="";
 function setMessage(id,msg,kind=""){const el=$(id);el.textContent=msg;el.className="notice "+kind}
 function escapeHtml(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function screen(which){["home","room","game"].forEach(x=>$(x).classList.toggle("hidden",x!==which))}
@@ -106,7 +107,14 @@ $("joinBtn").onclick=()=>busy($("joinBtn"),async()=>{
 });
 async function enterExisting(code){roomCode=code.toUpperCase();localStorage.setItem("imposter_room_code",roomCode);await refresh();screen(roomState.status==="lobby"?"room":"game");startPolling()}
 function startPolling(){clearInterval(pollHandle);pollHandle=setInterval(()=>refresh().catch(()=>{}),2500)}
-async function refresh(){if(!roomCode)return;roomState=await rpc("get_game_state",{p_code:roomCode});render()}
+async function refresh(){
+ if(!roomCode)return;
+ const typingClue=document.activeElement?.id==="clueInput";
+ roomState=await rpc("get_game_state",{p_code:roomCode});
+ // Don't rebuild the game UI while the clue field is focused: that was
+ // removing the input every 2.5 seconds and closing the mobile keyboard.
+ if(!typingClue)render();
+}
 function render(){
  if(!roomState)return;
  $("roomCode").textContent=roomCode;
@@ -128,37 +136,58 @@ function renderGame(){
  if(me.role){secret.innerHTML=`<small>Your private card · ${escapeHtml(me.role.toUpperCase())}</small><strong>${escapeHtml(me.word||"")}</strong>`}
  else secret.innerHTML="<small>Your private card</small><strong>Waiting for deal…</strong>";
  if(roomState.status==="clues")setMessage("gameMessage","Give one short clue for your word. Everyone can see submitted clues, but not anyone else's role.");
- else if(roomState.status==="voting")setMessage("gameMessage","Discuss the clues, then each living player votes once.");
+ else if(roomState.status==="voting")setMessage("gameMessage","Discuss the clues, then each living player votes once. You can change your vote until the host resolves it.");
  else if(roomState.status==="results")setMessage("gameMessage",roomState.last_eliminated?roomState.last_eliminated.name+" was eliminated. Their role is revealed below.":"The vote ended in a tie. No one was eliminated.");
  else if(roomState.status==="finished")setMessage("gameMessage",roomState.winner||"Game finished.");
  const people=$("gamePlayers");people.innerHTML=roomState.players.map(p=>`<div class="person"><span>${escapeHtml(p.name)} ${p.is_out?"· eliminated":""}</span><span class="tag ${p.is_out?"out":p.is_host?"host":""}">${p.is_out?escapeHtml(p.revealed_role||"OUT"):p.is_host?"HOST":"IN"}</span></div>`).join("");
  const content=$("gameContent"),actions=$("gameActions");content.innerHTML="";actions.innerHTML="";
  if(roomState.status==="clues"){
-  const clues=roomState.clues||[];content.innerHTML=`<div class="label">Clues this round</div><div class="list">${clues.map(c=>`<div class="clue"><b>${escapeHtml(c.player_name)}</b><span>${escapeHtml(c.clue)}</span></div>`).join("")||'<div class="muted">No clues yet.</div>'}</div>`;
+  const clues=roomState.clues||[];
+  content.innerHTML=`<div class="label">Clues this round</div><div class="list">${clues.map(c=>`<div class="clue"><b>${escapeHtml(c.player_name)}</b><span>${escapeHtml(c.clue)}</span></div>`).join("")||'<div class="muted">No clues yet.</div>'}</div>`;
   const already=clues.some(c=>c.player_id===me.player_id);
-  if(!me.is_out&&!already){content.insertAdjacentHTML("beforeend",'<div class="field"><label for="clueInput">Your one-word clue</label><input id="clueInput" maxlength="40" placeholder="Type your clue"></div>');addButton(actions,"Submit clue","primary",async()=>{const clue=$("clueInput").value.trim();if(!clue)throw Error("Enter a clue.");await rpc("submit_game_clue",{p_code:roomCode,p_clue:clue});await refresh()})}
-  else if(already)content.insertAdjacentHTML("beforeend",'<div class="notice success">Your clue is submitted. Waiting for the others.</div>');
+  if(!me.is_out&&!already){
+   content.insertAdjacentHTML("beforeend",'<div class="field"><label for="clueInput">Your one-word clue</label><input id="clueInput" maxlength="40" placeholder="Type your clue" autocomplete="off"></div>');
+   $("clueInput").value=clueDraft;
+   $("clueInput").addEventListener("input",e=>{clueDraft=e.target.value});
+   addButton(actions,"Submit clue","primary",async()=>{
+    const clue=$("clueInput").value.trim();if(!clue)throw Error("Enter a clue.");
+    await rpc("submit_game_clue",{p_code:roomCode,p_clue:clue});
+    clueDraft="";
+    await refresh();
+   });
+  } else if(already)content.insertAdjacentHTML("beforeend",'<div class="notice success">Your clue is submitted. Waiting for the others.</div>');
   if(me.is_host)addButton(actions,"Start voting","primary",async()=>{await rpc("start_game_voting",{p_code:roomCode});await refresh()});
  }else if(roomState.status==="voting"){
   content.innerHTML=`<div class="label">Submitted clues</div><div class="list">${(roomState.clues||[]).map(c=>`<div class="clue"><b>${escapeHtml(c.player_name)}</b><span>${escapeHtml(c.clue)}</span></div>`).join("")}</div>`;
-  if(!me.is_out&&!roomState.has_voted){content.insertAdjacentHTML("beforeend",'<div class="label">Choose a player</div><div id="voteChoices"></div>');$("voteChoices").innerHTML=alive.filter(p=>p.id!==me.player_id).map(p=>`<label class="vote"><input type="radio" name="target" value="${p.id}"><span>${escapeHtml(p.name)}</span></label>`).join("");addButton(actions,"Cast vote","primary",async()=>{const v=document.querySelector('input[name="target"]:checked');if(!v)throw Error("Choose a player to vote for.");await rpc("cast_game_vote",{p_code:roomCode,p_target:v.value});await refresh()})}
-  else if(me.is_out)content.insertAdjacentHTML("beforeend",'<div class="notice">You are eliminated and cannot vote.</div>');
-  else content.insertAdjacentHTML("beforeend",'<div class="notice success">Your vote is in. Waiting for the other players.</div>');
+  if(!me.is_out){
+   content.insertAdjacentHTML("beforeend",'<div class="label">Choose a player</div><div id="voteChoices"></div>');
+   $("voteChoices").innerHTML=alive.filter(p=>p.id!==me.player_id).map(p=>`<label class="vote"><input type="radio" name="target" value="${p.id}" ${selectedVote===p.id?"checked":""}><span>${escapeHtml(p.name)}</span></label>`).join("");
+   $("voteChoices").addEventListener("change",e=>{if(e.target.name==="target")selectedVote=e.target.value});
+   if(roomState.has_voted)content.insertAdjacentHTML("beforeend",'<div class="notice success">Your vote is saved. You can change it before the host resolves voting.</div>');
+   addButton(actions,"Submit vote","primary",async()=>{
+    const v=document.querySelector('input[name="target"]:checked');
+    if(!v)throw Error("Choose a player to vote for.");
+    await rpc("cast_game_vote",{p_code:roomCode,p_target:v.value});
+    selectedVote=v.value;
+    await refresh();
+   });
+  } else content.insertAdjacentHTML("beforeend",'<div class="notice">You are eliminated and cannot vote.</div>');
   if(me.is_host)addButton(actions,"Resolve vote","secondary",async()=>{const r=await rpc("resolve_game_vote",{p_code:roomCode});await refresh();if(r?.tie)alert("The vote was tied. Vote again.")});
  }else if(roomState.status==="results"){
   if(roomState.last_eliminated)content.innerHTML=`<div class="secret"><small>${escapeHtml(roomState.last_eliminated.name)} was</small><strong>${escapeHtml(roomState.last_eliminated.role)}</strong><small>${roomState.last_eliminated.role==="villager"?"They had the secret word.":roomState.last_eliminated.role==="undercover"?"Their word was "+escapeHtml(roomState.last_eliminated.word):"They were the imposter."}</small></div>`;
-  if(me.is_host)addButton(actions,"Next round","primary",async()=>{await rpc("continue_game_round",{p_code:roomCode});await refresh()});
+  if(me.is_host)addButton(actions,"Next round","primary",async()=>{selectedVote=null;await rpc("continue_game_round",{p_code:roomCode});await refresh()});
  }else if(roomState.status==="finished"){
   content.innerHTML=`<div class="secret"><small>Winning word</small><strong>${escapeHtml(roomState.secret_word||"")}</strong></div>`;
-  if(me.is_host)addButton(actions,"Back to lobby","primary",async()=>{await rpc("reset_game_room",{p_code:roomCode});await refresh()});
+  if(me.is_host)addButton(actions,"Back to lobby","primary",async()=>{selectedVote=null;clueDraft="";await rpc("reset_game_room",{p_code:roomCode});await refresh()});
  }
 }
 function addButton(parent,label,cls,fn){const b=document.createElement("button");b.className="btn "+cls;b.textContent=label;b.onclick=()=>busy(b,fn);parent.append(b)}
 $("startGame").onclick=()=>busy($("startGame"),async()=>{
  const topic=$("topic").value,diff=$("difficulty").value,cats=topic==="all"?Object.keys(WORDS):[topic],pairs=cats.flatMap(c=>WORDS[c][diff].map(pair=>({pair,topic:c}))),pick=pairs[Math.floor(Math.random()*pairs.length)];
+ clueDraft="";selectedVote=null;
  await rpc("start_game_round",{p_code:roomCode,p_imposters:Number($("imposters").value),p_undercovers:Number($("undercovers").value),p_secret_word:pick.pair[0],p_undercover_word:pick.pair[1],p_topic:pick.topic,p_show_topic:$("showTopic").checked});await refresh()
 });
 $("copyCode").onclick=async()=>{try{await navigator.clipboard.writeText(roomCode);$("copyCode").textContent="Copied!"}catch{$("copyCode").textContent="Code: "+roomCode}};
-$("leaveBtn").onclick=()=>{if(confirm("Leave this room on this device?")){clearInterval(pollHandle);localStorage.removeItem("imposter_room_code");roomCode=null;roomState=null;screen("home")}};
+$("leaveBtn").onclick=()=>{if(confirm("Leave this room on this device?")){clearInterval(pollHandle);localStorage.removeItem("imposter_room_code");roomCode=null;roomState=null;clueDraft="";selectedVote=null;screen("home")}};
 init();
 </script></body></html>
