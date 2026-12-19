@@ -97,6 +97,12 @@ async function init(){
 function friendly(e){return e?.message||"Something went wrong. Check your connection and Supabase setup."}
 async function rpc(name,args){if(!db)throw Error("Supabase is not configured yet.");const {data,error}=await db.rpc(name,args);if(error)throw error;return data}
 async function busy(btn,fn){if(working)return;working=true;if(btn)btn.disabled=true;try{await fn()}catch(e){alert(friendly(e))}finally{working=false;if(btn)btn.disabled=false}}
+function leaveCurrentRoom(){
+ if(!confirm("Leave this game on this phone? The shared game will keep running for everyone else."))return;
+ clearInterval(pollHandle);pollHandle=null;localStorage.removeItem("imposter_room_code");
+ roomCode=null;roomState=null;clueDraft="";selectedVote=null;screen("home");
+ setMessage("homeMessage","You left the game on this phone. The shared room has not been reset.","success");
+}
 $("createBtn").onclick=()=>busy($("createBtn"),async()=>{
  const name=$("createName").value.trim();if(!name)throw Error("Enter your name first.");
  const r=await rpc("create_game_room",{p_name:name});await enterExisting(r.code)
@@ -111,8 +117,6 @@ async function refresh(){
  if(!roomCode)return;
  const typingClue=document.activeElement?.id==="clueInput";
  roomState=await rpc("get_game_state",{p_code:roomCode});
- // Don't rebuild the game UI while the clue field is focused: that was
- // removing the input every 2.5 seconds and closing the mobile keyboard.
  if(!typingClue)render();
 }
 function render(){
@@ -180,6 +184,8 @@ function renderGame(){
   content.innerHTML=`<div class="secret"><small>Winning word</small><strong>${escapeHtml(roomState.secret_word||"")}</strong></div>`;
   if(me.is_host)addButton(actions,"Back to lobby","primary",async()=>{selectedVote=null;clueDraft="";await rpc("reset_game_room",{p_code:roomCode});await refresh()});
  }
+ // Available during every game phase, including clues and voting.
+ addButton(actions,"🚪 Leave game","secondary",async()=>leaveCurrentRoom());
 }
 function addButton(parent,label,cls,fn){const b=document.createElement("button");b.className="btn "+cls;b.textContent=label;b.onclick=()=>busy(b,fn);parent.append(b)}
 $("startGame").onclick=()=>busy($("startGame"),async()=>{
@@ -188,6 +194,6 @@ $("startGame").onclick=()=>busy($("startGame"),async()=>{
  await rpc("start_game_round",{p_code:roomCode,p_imposters:Number($("imposters").value),p_undercovers:Number($("undercovers").value),p_secret_word:pick.pair[0],p_undercover_word:pick.pair[1],p_topic:pick.topic,p_show_topic:$("showTopic").checked});await refresh()
 });
 $("copyCode").onclick=async()=>{try{await navigator.clipboard.writeText(roomCode);$("copyCode").textContent="Copied!"}catch{$("copyCode").textContent="Code: "+roomCode}};
-$("leaveBtn").onclick=()=>{if(confirm("Leave this room on this device?")){clearInterval(pollHandle);localStorage.removeItem("imposter_room_code");roomCode=null;roomState=null;clueDraft="";selectedVote=null;screen("home")}};
+$("leaveBtn").onclick=leaveCurrentRoom;
 init();
 </script></body></html>
